@@ -86,18 +86,18 @@ func TestPrintExample(t *testing.T) {
 	require.NotNil(t, resp200)
 	require.NotNil(t, resp200.Content)
 
-	for _, mediaType := range resp200.Content.FromOldest() {
-		schema := mediaType.Schema.Schema()
-		require.NotNil(t, schema)
+	mediaType := resp200.Content.GetOrZero("application/json")
+	require.NotNil(t, mediaType)
+	schema := mediaType.Schema.Schema()
+	require.NotNil(t, schema)
+	require.NotNil(t, schema.Example, "Pet schema should have an example defined")
 
-		var buf bytes.Buffer
-		printExample(&buf, schema, "")
-		out := buf.String()
+	var buf bytes.Buffer
+	printExample(&buf, schema, "")
+	out := buf.String()
 
-		if schema.Example != nil {
-			assert.Contains(t, out, "Example:")
-		}
-	}
+	assert.Contains(t, out, "Example:")
+	assert.Contains(t, out, "doggie")
 }
 
 func TestShowStructured(t *testing.T) {

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/fatih/color"
@@ -43,6 +44,40 @@ func TestHighlightKeyword(t *testing.T) {
 		result := highlightKeyword("List all Pets", "pet", c)
 		assert.NotEqual(t, "List all Pets", result, "highlighted output should differ from plain text")
 	})
+
+	t.Run("multiple matches highlights all", func(t *testing.T) {
+		old := color.NoColor
+		color.NoColor = false
+		t.Cleanup(func() { color.NoColor = old })
+
+		result := highlightKeyword("pet and pet and pet", "pet", c)
+		// Count ANSI sequences — each highlight adds escape codes
+		count := strings.Count(result, "\x1b[")
+		// Each highlighted "pet" produces at least 2 ANSI sequences (start + reset)
+		assert.GreaterOrEqual(t, count, 6, "should have ANSI codes for all 3 matches")
+		// Verify the non-highlighted parts are preserved
+		stripped := stripAnsi(result)
+		assert.Equal(t, "pet and pet and pet", stripped)
+	})
+}
+
+func TestSearchPathHighlight(t *testing.T) {
+	old := color.NoColor
+	color.NoColor = false
+	t.Cleanup(func() { color.NoColor = old })
+
+	highlight := color.New(color.FgYellow, color.Bold)
+	expectedHighlighted := "/" + highlight.Sprint("pet") + "s"
+
+	doc, err := loadSpecFromPath("testdata/petstore.yaml")
+	require.NoError(t, err)
+
+	var buf bytes.Buffer
+	err = runSearch(&buf, doc, "text", "pet", false, false)
+	require.NoError(t, err)
+
+	out := buf.String()
+	assert.Contains(t, out, expectedHighlighted, "PATH column should have 'pet' highlighted in '/pets'")
 }
 
 func TestAddMatches(t *testing.T) {

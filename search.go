@@ -96,9 +96,10 @@ func runSearch(w io.Writer, doc *v3high.Document, format, keyword string, pathOn
 	tbl := &table{writer: w, headers: []string{"MATCH", "METHOD", "PATH", "SUMMARY"}}
 	for _, r := range results {
 		m := methodColor(r.method).Sprint(r.method)
+		p := highlightKeyword(r.path, keyword, highlight)
 		summary := highlightKeyword(r.summary, keyword, highlight)
 		matchType := highlightKeyword(r.matchType, keyword, highlight)
-		tbl.addRow(matchType, m, r.path, summary)
+		tbl.addRow(matchType, m, p, summary)
 	}
 	tbl.print()
 	return nil
@@ -143,11 +144,23 @@ func addMatches(results *[]searchResult, mo methodOp, path, kw string) {
 }
 
 func highlightKeyword(s, keyword string, c *color.Color) string {
-	lower := strings.ToLower(s)
-	kw := strings.ToLower(keyword)
-	idx := strings.Index(lower, kw)
-	if idx < 0 {
+	if keyword == "" {
 		return s
 	}
-	return s[:idx] + c.Sprint(s[idx:idx+len(keyword)]) + s[idx+len(keyword):]
+	lower := strings.ToLower(s)
+	kw := strings.ToLower(keyword)
+	kwLen := len(kw)
+	var b strings.Builder
+	pos := 0
+	for {
+		idx := strings.Index(lower[pos:], kw)
+		if idx < 0 {
+			b.WriteString(s[pos:])
+			break
+		}
+		b.WriteString(s[pos : pos+idx])
+		b.WriteString(c.Sprint(s[pos+idx : pos+idx+kwLen]))
+		pos += idx + kwLen
+	}
+	return b.String()
 }

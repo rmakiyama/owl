@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/fatih/color"
@@ -349,11 +350,35 @@ func printExamples(w io.Writer, examples []exampleEntry) {
 		if err != nil {
 			continue
 		}
-		_, _ = fmt.Fprintln(w, string(jsonBytes))
+		_, _ = fmt.Fprintln(w, colorizeJSON(string(jsonBytes)))
 		if i < len(examples)-1 {
 			_, _ = fmt.Fprintln(w)
 		}
 	}
+}
+
+var jsonTokenRe = regexp.MustCompile(`("(?:\\.|[^"\\])*")\s*:|("(?:\\.|[^"\\])*")|(true|false|null)|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)`)
+
+func colorizeJSON(s string) string {
+	keyColor := color.New(color.FgCyan)
+	strColor := color.New(color.FgGreen)
+	numColor := color.New(color.FgYellow)
+	boolColor := color.New(color.FgMagenta)
+
+	return jsonTokenRe.ReplaceAllStringFunc(s, func(match string) string {
+		switch {
+		case strings.HasSuffix(match, ":"):
+			// key: value — colorize the key part
+			key := strings.TrimSuffix(match, ":")
+			return keyColor.Sprint(key) + ":"
+		case strings.HasPrefix(match, `"`):
+			return strColor.Sprint(match)
+		case match == "true" || match == "false" || match == "null":
+			return boolColor.Sprint(match)
+		default:
+			return numColor.Sprint(match)
+		}
+	})
 }
 
 func showStructured(w io.Writer, format, method, path string, op *v3high.Operation) error {

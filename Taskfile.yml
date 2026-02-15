@@ -1,0 +1,86 @@
+version: '3'
+
+vars:
+  BINARY_NAME: owl
+  ENTRY_POINT: .
+  OUTPUT_DIR: .
+
+tasks:
+  default:
+    desc: Run lint and test
+    deps: [lint, test]
+
+  build:
+    desc: Build the binary
+    cmds:
+      - echo "Building {{.BINARY_NAME}}"
+      - go build -o {{.OUTPUT_DIR}}/{{.BINARY_NAME}} {{.ENTRY_POINT}}
+    sources:
+      - ./**/*.go
+      - go.mod
+      - go.sum
+    generates:
+      - "{{.OUTPUT_DIR}}/{{.BINARY_NAME}}"
+
+  test:
+    desc: Run tests
+    cmds:
+      - echo "Running tests"
+      - go test -v ./...
+
+  test:coverage:
+    desc: Run tests with coverage
+    cmds:
+      - echo "Running tests with coverage"
+      - go test -v -coverprofile=coverage.out ./...
+      - go tool cover -html=coverage.out -o coverage.html
+      - echo "Coverage report generated at coverage.html"
+
+  lint:
+    desc: Run golangci-lint
+    cmds:
+      - echo "Running linter"
+      - golangci-lint run
+
+  fmt:
+    desc: Format code
+    cmds:
+      - echo "Formatting code"
+      - go fmt ./...
+
+  vet:
+    desc: Run go vet
+    cmds:
+      - echo "Running go vet"
+      - go vet ./...
+
+  tidy:
+    desc: Tidy go modules
+    cmds:
+      - echo "Tidying modules"
+      - go mod tidy
+
+  clean:
+    desc: Clean generated files
+    cmds:
+      - echo "Cleaning generated files"
+      - rm -f {{.OUTPUT_DIR}}/{{.BINARY_NAME}}
+      - rm -f coverage.out coverage.html
+
+  install:
+    desc: Install binary globally
+    cmds:
+      - echo "Installing {{.BINARY_NAME}}"
+      - go install {{.ENTRY_POINT}}
+
+  ci:
+    desc: Run all checks for CI
+    cmds:
+      - echo "Starting CI pipeline"
+      - task: tidy
+      - task: fmt
+      - task: vet
+      - task: lint
+      - task: test
+      - task: build
+      - echo "CI pipeline completed"

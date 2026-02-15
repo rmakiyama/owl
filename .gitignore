@@ -14,3 +14,7 @@ owl
 # Test
 *.test
 coverage.out
+coverage.html
+
+# Task
+.task/

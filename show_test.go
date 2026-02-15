@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/fatih/color"
@@ -107,35 +108,25 @@ func TestRenderSchemaWithColor(t *testing.T) {
 	}
 }
 
-func TestPrintExample(t *testing.T) {
-	color.NoColor = true
+func TestDecodeExample(t *testing.T) {
 	doc, err := loadSpecFromPath("testdata/petstore.yaml")
 	require.NoError(t, err)
 
-	// Pet schema has an example
 	petPath := doc.Paths.PathItems.GetOrZero("/pets/{petId}")
 	require.NotNil(t, petPath)
-	getOp := petPath.Get
-	require.NotNil(t, getOp)
 
-	// Get response schema which should reference Pet (which has example)
-	require.NotNil(t, getOp.Responses)
-	resp200 := getOp.Responses.Codes.GetOrZero("200")
-	require.NotNil(t, resp200)
-	require.NotNil(t, resp200.Content)
-
+	resp200 := petPath.Get.Responses.Codes.GetOrZero("200")
 	mediaType := resp200.Content.GetOrZero("application/json")
-	require.NotNil(t, mediaType)
 	schema := mediaType.Schema.Schema()
-	require.NotNil(t, schema)
-	require.NotNil(t, schema.Example, "Pet schema should have an example defined")
 
-	var buf bytes.Buffer
-	printExample(&buf, schema, "")
-	out := buf.String()
+	val, ok := decodeExample(schema)
+	assert.True(t, ok)
+	m, _ := val.(map[string]any)
+	assert.Equal(t, "doggie", m["name"])
 
-	assert.Contains(t, out, "Example:")
-	assert.Contains(t, out, "doggie")
+	// nilスキーマの場合
+	_, ok = decodeExample(nil)
+	assert.False(t, ok)
 }
 
 func TestShowStructured(t *testing.T) {
@@ -236,6 +227,37 @@ func TestRunShow(t *testing.T) {
 		err := runShow(&buf, doc, "text", "PATCH", "/pets")
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "not found")
+	})
+
+	t.Run("example section at end", func(t *testing.T) {
+		var buf bytes.Buffer
+		err := runShow(&buf, doc, "text", "GET", "/pets/{petId}")
+		require.NoError(t, err)
+		out := buf.String()
+
+		assert.Contains(t, out, "Examples")
+		assert.Contains(t, out, "200 Response:")
+		assert.Contains(t, out, "doggie")
+
+		// Examplesセクションが出力末尾にあること（Responsesより後）
+		responsesIdx := strings.Index(out, "Responses")
+		examplesIdx := strings.Index(out, "Examples")
+		assert.Greater(t, examplesIdx, responsesIdx)
+
+		// Exampleラベルがインデントゼロであること
+		lines := strings.Split(out, "\n")
+		for _, line := range lines {
+			if strings.HasPrefix(line, "Examples") {
+				assert.Equal(t, "Examples", strings.TrimRight(line, "\n\r"))
+			}
+		}
+	})
+
+	t.Run("no example section when no examples", func(t *testing.T) {
+		var buf bytes.Buffer
+		err := runShow(&buf, doc, "text", "GET", "/pets")
+		require.NoError(t, err)
+		assert.NotContains(t, buf.String(), "Examples")
 	})
 
 	t.Run("show with request body", func(t *testing.T) {

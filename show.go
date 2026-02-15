@@ -96,6 +96,8 @@ func runShow(w io.Writer, doc *v3high.Document, format, method, path string) err
 		_, _ = fmt.Fprintln(w)
 	}
 
+	var examples []exampleEntry
+
 	// Request Body
 	if op.RequestBody != nil {
 		_, _ = section.Fprintln(w, "Request Body")
@@ -109,7 +111,9 @@ func runShow(w io.Writer, doc *v3high.Document, format, method, path string) err
 					schema := mediaType.Schema.Schema()
 					if schema != nil {
 						renderSchema(w, schema, "    ", make(map[string]bool))
-						printExample(w, schema, "    ")
+						if val, ok := decodeExample(schema); ok {
+							examples = append(examples, exampleEntry{label: "Request Body (" + contentType + ")", value: val})
+						}
 					}
 				}
 			}
@@ -139,13 +143,17 @@ func runShow(w io.Writer, doc *v3high.Document, format, method, path string) err
 						schema := mediaType.Schema.Schema()
 						if schema != nil {
 							renderSchema(w, schema, "      ", make(map[string]bool))
-							printExample(w, schema, "      ")
+							if val, ok := decodeExample(schema); ok {
+								examples = append(examples, exampleEntry{label: code + " Response", value: val})
+							}
 						}
 					}
 				}
 			}
 		}
 	}
+
+	printExamples(w, examples)
 
 	return nil
 }
@@ -310,21 +318,42 @@ func renderSchema(w io.Writer, schema *base.Schema, indent string, visited map[s
 	_, _ = fmt.Fprintf(w, "%s%s%s\n", indent, schemaTypeName.Sprint(typeName), format)
 }
 
-func printExample(w io.Writer, schema *base.Schema, indent string) {
+type exampleEntry struct {
+	label string
+	value any
+}
+
+func decodeExample(schema *base.Schema) (any, bool) {
 	if schema == nil || schema.Example == nil {
-		return
+		return nil, false
 	}
 	var val any
 	if err := schema.Example.Decode(&val); err != nil {
+		return nil, false
+	}
+	return val, true
+}
+
+func printExamples(w io.Writer, examples []exampleEntry) {
+	if len(examples) == 0 {
 		return
 	}
-	jsonBytes, err := json.MarshalIndent(val, indent, "  ")
-	if err != nil {
-		return
+	section := color.New(color.FgCyan, color.Bold)
+	bold := color.New(color.Bold)
+
+	_, _ = fmt.Fprintln(w)
+	_, _ = section.Fprintln(w, "Examples")
+	for i, e := range examples {
+		_, _ = bold.Fprintf(w, "%s:\n", e.label)
+		jsonBytes, err := json.MarshalIndent(e.value, "", "  ")
+		if err != nil {
+			continue
+		}
+		_, _ = fmt.Fprintln(w, string(jsonBytes))
+		if i < len(examples)-1 {
+			_, _ = fmt.Fprintln(w)
+		}
 	}
-	dim := color.New(color.Faint)
-	_, _ = dim.Fprintf(w, "%sExample:\n", indent)
-	_, _ = fmt.Fprintf(w, "%s%s\n", indent, string(jsonBytes))
 }
 
 func showStructured(w io.Writer, format, method, path string, op *v3high.Operation) error {

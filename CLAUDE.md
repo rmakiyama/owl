@@ -23,7 +23,7 @@ Manual run: `go run . <subcommand> [flags]`
 
 Global flags: `--file / -f` (spec path, or set `OWL_SPEC` env var), `--output / -o` (text|json|yaml).
 
-No test files exist yet. When added, run with `task test`.
+Tests exist for all subcommands and helpers. Run with `task test`.
 
 ## Architecture
 
@@ -47,6 +47,7 @@ Each subcommand follows this pattern:
 | `output.go` | Output handling. Dual-mode: `table` struct (text) and `printStructured()` (json/yaml) |
 | `show.go` | `show` command. `renderSchema()` handles circular `$ref`s. `showStructured()` for rich structured output |
 | `tags.go` | Shared helpers: `getOperations()`, `getMethodOperations()`, `containsTag()` |
+| `operations.go` | Generic operation helpers |
 | `ls.go` | `ls` command |
 | `search.go` | `search` command |
 

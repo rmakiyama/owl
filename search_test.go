@@ -11,26 +11,38 @@ import (
 )
 
 func TestHighlightKeyword(t *testing.T) {
-	color.NoColor = true
 	c := color.New(color.FgYellow, color.Bold)
 
-	tests := []struct {
-		name    string
-		s       string
-		keyword string
-		want    string
-	}{
-		{"match", "List all pets", "pet", "List all pets"},
-		{"case insensitive", "List all Pets", "pet", "List all Pets"},
-		{"no match", "List all dogs", "pet", "List all dogs"},
-		{"empty keyword", "List all pets", "", "List all pets"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := highlightKeyword(tt.s, tt.keyword, c)
-			assert.Equal(t, tt.want, result)
-		})
-	}
+	t.Run("no match returns original", func(t *testing.T) {
+		result := highlightKeyword("List all dogs", "pet", c)
+		assert.Equal(t, "List all dogs", result)
+	})
+
+	t.Run("empty keyword returns original", func(t *testing.T) {
+		result := highlightKeyword("List all pets", "", c)
+		assert.Equal(t, "List all pets", result)
+	})
+
+	t.Run("match highlights keyword", func(t *testing.T) {
+		// Enable color output to verify highlighting actually works
+		old := color.NoColor
+		color.NoColor = false
+		t.Cleanup(func() { color.NoColor = old })
+
+		result := highlightKeyword("List all pets", "pet", c)
+		assert.NotEqual(t, "List all pets", result, "highlighted output should differ from plain text")
+		assert.Contains(t, result, "List all ")
+		assert.Contains(t, result, "s")
+	})
+
+	t.Run("case insensitive match", func(t *testing.T) {
+		old := color.NoColor
+		color.NoColor = false
+		t.Cleanup(func() { color.NoColor = old })
+
+		result := highlightKeyword("List all Pets", "pet", c)
+		assert.NotEqual(t, "List all Pets", result, "highlighted output should differ from plain text")
+	})
 }
 
 func TestAddMatches(t *testing.T) {

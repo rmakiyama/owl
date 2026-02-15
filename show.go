@@ -122,7 +122,9 @@ func runShow(w io.Writer, doc *v3high.Document, format, method, path string) err
 		_, _ = section.Fprintln(w, "Responses")
 		for code, resp := range op.Responses.Codes.FromOldest() {
 			statusColor := color.New(color.FgGreen, color.Bold)
-			if strings.HasPrefix(code, "4") || strings.HasPrefix(code, "5") {
+			if strings.HasPrefix(code, "3") {
+				statusColor = color.New(color.FgYellow, color.Bold)
+			} else if strings.HasPrefix(code, "4") || strings.HasPrefix(code, "5") {
 				statusColor = color.New(color.FgRed, color.Bold)
 			}
 			_, _ = statusColor.Fprintf(w, "  %s", code)
@@ -170,6 +172,14 @@ func getOperationByMethod(p *v3high.PathItem, method string) *v3high.Operation {
 	return nil
 }
 
+var (
+	schemaPropName = color.New(color.Bold)
+	schemaTypeName = color.New(color.FgCyan)
+	schemaRequired = color.New(color.FgRed, color.Bold)
+	schemaComment  = color.New(color.Faint)
+	schemaFormat   = color.New(color.Faint)
+)
+
 func renderSchema(w io.Writer, schema *base.Schema, indent string, visited map[string]bool) {
 	if schema == nil {
 		return
@@ -186,7 +196,7 @@ func renderSchema(w io.Writer, schema *base.Schema, indent string, visited map[s
 
 	// AllOf
 	if len(schema.AllOf) > 0 {
-		_, _ = fmt.Fprintf(w, "%sallOf:\n", indent)
+		_, _ = fmt.Fprintf(w, "%s%s:\n", indent, schemaTypeName.Sprint("allOf"))
 		for _, sp := range schema.AllOf {
 			s := sp.Schema()
 			if s != nil {
@@ -198,7 +208,7 @@ func renderSchema(w io.Writer, schema *base.Schema, indent string, visited map[s
 
 	// OneOf
 	if len(schema.OneOf) > 0 {
-		_, _ = fmt.Fprintf(w, "%soneOf:\n", indent)
+		_, _ = fmt.Fprintf(w, "%s%s:\n", indent, schemaTypeName.Sprint("oneOf"))
 		for _, sp := range schema.OneOf {
 			s := sp.Schema()
 			if s != nil {
@@ -211,7 +221,7 @@ func renderSchema(w io.Writer, schema *base.Schema, indent string, visited map[s
 
 	// AnyOf
 	if len(schema.AnyOf) > 0 {
-		_, _ = fmt.Fprintf(w, "%sanyOf:\n", indent)
+		_, _ = fmt.Fprintf(w, "%s%s:\n", indent, schemaTypeName.Sprint("anyOf"))
 		for _, sp := range schema.AnyOf {
 			s := sp.Schema()
 			if s != nil {
@@ -244,15 +254,16 @@ func renderSchema(w io.Writer, schema *base.Schema, indent string, visited map[s
 			}
 			reqMark := ""
 			if required[propName] {
-				reqMark = " *"
+				reqMark = schemaRequired.Sprint(" *")
 			}
 			desc := ""
 			if prop.Description != "" {
-				desc = "  // " + prop.Description
+				desc = schemaComment.Sprint("  // " + prop.Description)
 			}
+			coloredName := schemaPropName.Sprint(propName)
 			switch {
 			case propType == "object" && prop.Properties != nil:
-				_, _ = fmt.Fprintf(w, "%s%s%s: %s%s\n", indent, propName, reqMark, propType, desc)
+				_, _ = fmt.Fprintf(w, "%s%s%s: %s%s\n", indent, coloredName, reqMark, schemaTypeName.Sprint(propType), desc)
 				renderSchema(w, prop, indent+"  ", visited)
 			case propType == "array" && prop.Items != nil && prop.Items.A != nil:
 				itemSchema := prop.Items.A.Schema()
@@ -260,16 +271,16 @@ func renderSchema(w io.Writer, schema *base.Schema, indent string, visited map[s
 				if itemSchema != nil && len(itemSchema.Type) > 0 {
 					itemType = strings.Join(itemSchema.Type, "|")
 				}
-				_, _ = fmt.Fprintf(w, "%s%s%s: []%s%s\n", indent, propName, reqMark, itemType, desc)
+				_, _ = fmt.Fprintf(w, "%s%s%s: %s%s\n", indent, coloredName, reqMark, schemaTypeName.Sprint("[]"+itemType), desc)
 				if itemSchema != nil && itemSchema.Properties != nil {
 					renderSchema(w, itemSchema, indent+"  ", visited)
 				}
 			default:
 				format := ""
 				if prop.Format != "" {
-					format = "(" + prop.Format + ")"
+					format = schemaFormat.Sprint("(" + prop.Format + ")")
 				}
-				_, _ = fmt.Fprintf(w, "%s%s%s: %s%s%s\n", indent, propName, reqMark, propType, format, desc)
+				_, _ = fmt.Fprintf(w, "%s%s%s: %s%s%s\n", indent, coloredName, reqMark, schemaTypeName.Sprint(propType), format, desc)
 			}
 		}
 		return
@@ -283,7 +294,7 @@ func renderSchema(w io.Writer, schema *base.Schema, indent string, visited map[s
 			if len(itemSchema.Type) > 0 {
 				itemType = strings.Join(itemSchema.Type, "|")
 			}
-			_, _ = fmt.Fprintf(w, "%s[]%s\n", indent, itemType)
+			_, _ = fmt.Fprintf(w, "%s%s\n", indent, schemaTypeName.Sprint("[]"+itemType))
 			if itemSchema.Properties != nil {
 				renderSchema(w, itemSchema, indent+"  ", visited)
 			}
@@ -294,9 +305,9 @@ func renderSchema(w io.Writer, schema *base.Schema, indent string, visited map[s
 	// Primitive
 	format := ""
 	if schema.Format != "" {
-		format = "(" + schema.Format + ")"
+		format = schemaFormat.Sprint("(" + schema.Format + ")")
 	}
-	_, _ = fmt.Fprintf(w, "%s%s%s\n", indent, typeName, format)
+	_, _ = fmt.Fprintf(w, "%s%s%s\n", indent, schemaTypeName.Sprint(typeName), format)
 }
 
 func printExample(w io.Writer, schema *base.Schema, indent string) {

@@ -69,6 +69,44 @@ func TestRenderSchema(t *testing.T) {
 	}
 }
 
+func TestRenderSchemaWithColor(t *testing.T) {
+	old := color.NoColor
+	color.NoColor = false
+	t.Cleanup(func() { color.NoColor = old })
+
+	doc, err := loadSpecFromPath("testdata/petstore.yaml")
+	require.NoError(t, err)
+
+	// Get NewPet schema (has required fields, descriptions)
+	petPath := doc.Paths.PathItems.GetOrZero("/pets")
+	require.NotNil(t, petPath)
+	postOp := petPath.Post
+	require.NotNil(t, postOp)
+	require.NotNil(t, postOp.RequestBody)
+
+	for _, mediaType := range postOp.RequestBody.Content.FromOldest() {
+		require.NotNil(t, mediaType.Schema)
+		schema := mediaType.Schema.Schema()
+		require.NotNil(t, schema)
+
+		var buf bytes.Buffer
+		renderSchema(&buf, schema, "", make(map[string]bool))
+		out := buf.String()
+
+		// Property name should be bold (ANSI bold = \x1b[1m)
+		assert.Contains(t, out, "\x1b[1mname\x1b[22m", "property name should be bold")
+
+		// Type should be cyan (FgCyan = 36)
+		assert.Contains(t, out, "\x1b[36m", "type should be cyan")
+
+		// Required marker should be red bold
+		assert.Contains(t, out, "\x1b[31;1m *\x1b[0;22m", "required marker should be red bold")
+
+		// Description should be faint
+		assert.Contains(t, out, "\x1b[2m", "description should be faint")
+	}
+}
+
 func TestPrintExample(t *testing.T) {
 	color.NoColor = true
 	doc, err := loadSpecFromPath("testdata/petstore.yaml")
@@ -128,6 +166,32 @@ func TestShowStructured(t *testing.T) {
 		assert.Contains(t, buf.String(), "method: GET")
 		assert.Contains(t, buf.String(), "path: /pets")
 	})
+}
+
+func TestStatusCodeColors(t *testing.T) {
+	old := color.NoColor
+	color.NoColor = false
+	t.Cleanup(func() { color.NoColor = old })
+
+	doc, err := loadSpecFromPath("testdata/petstore.yaml")
+	require.NoError(t, err)
+
+	// GET /pets has 200 and default responses
+	var buf bytes.Buffer
+	err = runShow(&buf, doc, "text", "GET", "/pets")
+	require.NoError(t, err)
+	out := buf.String()
+
+	// 200 should be green (FgGreen = 32)
+	assert.Contains(t, out, "\x1b[32;1m  200")
+
+	// Test 3xx is yellow
+	var buf3 bytes.Buffer
+	err = runShow(&buf3, doc, "text", "GET", "/pets/old")
+	require.NoError(t, err)
+	out3 := buf3.String()
+	// 301 should be yellow (FgYellow = 33)
+	assert.Contains(t, out3, "\x1b[33;1m  301")
 }
 
 func TestRunShow(t *testing.T) {

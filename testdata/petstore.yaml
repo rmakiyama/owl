@@ -89,6 +89,15 @@ paths:
       responses:
         "204":
           description: Pet deleted
+  /pets/old:
+    get:
+      tags:
+        - pets
+      summary: Old pets endpoint (redirects)
+      operationId: oldPets
+      responses:
+        "301":
+          description: Moved permanently to /pets
   /store/inventory:
     get:
       tags:

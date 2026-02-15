@@ -6,34 +6,54 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `owl` is a Go CLI tool for exploring OpenAPI spec files from the terminal. It parses specs with `pb33f/libopenapi` and uses `urfave/cli/v3` for subcommand routing.
 
-## Build & Run
+## Commands
+
+Build, lint, and test via [Task](https://taskfile.dev/):
 
 ```bash
-go build -o owl .
-go run . <subcommand> [flags]
+task build          # go build -o owl .
+task lint           # golangci-lint run
+task test           # go test -v ./...
+task test:coverage  # tests + coverage report
+task fmt            # go fmt + goimports
+task ci             # tidy → fmt → vet → lint → test → build (all checks)
 ```
+
+Manual run: `go run . <subcommand> [flags]`
 
 Global flags: `--file / -f` (spec path, or set `OWL_SPEC` env var), `--output / -o` (text|json|yaml).
 
-No tests exist yet. When added, use `go test ./...`.
+No test files exist yet. When added, run with `task test`.
 
 ## Architecture
 
-Single `main` package. Each subcommand follows a consistent pattern:
+Single `main` package (all files are `package main`).
+
+### Subcommands
+
+`tags`, `ls`, `search`, `show` — all registered in `main.go`.
+
+Each subcommand follows this pattern:
 
 - `xxxCommand() *cli.Command` — returns the command definition (flags, usage, action)
-- `runXxx(cmd, doc, ...)` — contains the command logic, receives the parsed `*v3high.Document`
+- `runXxx(cmd, doc, ...)` — command logic, receives the parsed `*v3high.Document`
 
-Spec loading (`spec.go`) auto-detects `openapi.yaml/yml/json` or `swagger.*` in the working directory when `--file` is not specified.
+### Key files
 
-Output (`output.go`) is dual-mode: `text` renders a colored `table` struct, while `json`/`yaml` goes through `printStructured()`. The `show` command has its own `showStructured()` for richer structured output.
-
-Schema rendering in `show.go` is recursive via `renderSchema()`, which tracks visited pointers to handle circular `$ref`s.
-
-Shared helpers `getOperations()`, `getMethodOperations()`, and `containsTag()` live in `tags.go` and are used across subcommands.
+| File | Role |
+|------|------|
+| `main.go` | CLI app definition and subcommand registration |
+| `spec.go` | Spec loading. Auto-detects `openapi.yaml/yml/json` or `swagger.*` in cwd when `--file` is omitted |
+| `output.go` | Output handling. Dual-mode: `table` struct (text) and `printStructured()` (json/yaml) |
+| `show.go` | `show` command. `renderSchema()` handles circular `$ref`s. `showStructured()` for rich structured output |
+| `tags.go` | Shared helpers: `getOperations()`, `getMethodOperations()`, `containsTag()` |
+| `ls.go` | `ls` command |
+| `search.go` | `search` command |
 
 ## Conventions
 
-- All output to the user goes through the `table` struct or `printStructured()`/`showStructured()` — do not use raw `fmt.Print` for tabular data.
-- HTTP method coloring is centralized in `methodColor()` (`output.go`).
-- When adding a new subcommand, register it in `main.go` and follow the `xxxCommand()` / `runXxx()` split.
+- **Output**: Tabular data goes through the `table` struct or `printStructured()`/`showStructured()`. Do not use raw `fmt.Print` for user-facing output.
+- **HTTP method colors**: Centralized in `methodColor()` (`output.go`).
+- **Adding subcommands**: Register in `main.go` and follow the `xxxCommand()` / `runXxx()` split.
+- **Import order**: stdlib → external → `github.com/rmakiyama/owl` (enforced by goimports local-prefixes).
+- **Linting**: Uses `golangci-lint`. Enabled linters: misspell, unconvert, unparam, gocritic, revive, errorlint. Run with `task lint`.

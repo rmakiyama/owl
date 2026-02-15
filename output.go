@@ -38,7 +38,7 @@ func (t *table) print() {
 	for i, h := range t.headers {
 		parts[i] = fmt.Sprintf("%-*s", widths[i], h)
 	}
-	bold.Println(strings.Join(parts, "  "))
+	_, _ = bold.Println(strings.Join(parts, "  "))
 
 	for _, row := range t.rows {
 		parts := make([]string, len(t.headers))
@@ -92,6 +92,6 @@ func printStructured(format string, data []map[string]any) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stdout, string(out))
-	return nil
+	_, err = fmt.Fprintln(os.Stdout, string(out))
+	return err
 }

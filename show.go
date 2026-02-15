@@ -66,7 +66,7 @@ func runShow(cmd *cli.Command, doc *v3high.Document, method, path string) error 
 		fmt.Println(op.Summary)
 	}
 	if op.Description != "" {
-		dim.Println(op.Description)
+		_, _ = dim.Println(op.Description)
 	}
 	if len(op.Tags) > 0 {
 		fmt.Printf("Tags: %s\n", strings.Join(op.Tags, ", "))
@@ -75,7 +75,7 @@ func runShow(cmd *cli.Command, doc *v3high.Document, method, path string) error 
 
 	// Parameters
 	if len(op.Parameters) > 0 {
-		section.Println("Parameters")
+		_, _ = section.Println("Parameters")
 		tbl := &table{headers: []string{"NAME", "IN", "TYPE", "REQUIRED", "DESCRIPTION"}}
 		for _, p := range op.Parameters {
 			typeName := ""
@@ -97,9 +97,9 @@ func runShow(cmd *cli.Command, doc *v3high.Document, method, path string) error 
 
 	// Request Body
 	if op.RequestBody != nil {
-		section.Println("Request Body")
+		_, _ = section.Println("Request Body")
 		if op.RequestBody.Description != "" {
-			dim.Println(op.RequestBody.Description)
+			_, _ = dim.Println(op.RequestBody.Description)
 		}
 		if op.RequestBody.Content != nil {
 			for contentType, mediaType := range op.RequestBody.Content.FromOldest() {
@@ -118,13 +118,13 @@ func runShow(cmd *cli.Command, doc *v3high.Document, method, path string) error 
 
 	// Responses
 	if op.Responses != nil && op.Responses.Codes != nil {
-		section.Println("Responses")
+		_, _ = section.Println("Responses")
 		for code, resp := range op.Responses.Codes.FromOldest() {
 			statusColor := color.New(color.FgGreen, color.Bold)
 			if strings.HasPrefix(code, "4") || strings.HasPrefix(code, "5") {
 				statusColor = color.New(color.FgRed, color.Bold)
 			}
-			statusColor.Printf("  %s", code)
+			_, _ = statusColor.Printf("  %s", code)
 			if resp.Description != "" {
 				fmt.Printf(" — %s", resp.Description)
 			}
@@ -310,7 +310,7 @@ func printExample(schema *base.Schema, indent string) {
 		return
 	}
 	dim := color.New(color.Faint)
-	dim.Printf("%sExample:\n", indent)
+	_, _ = dim.Printf("%sExample:\n", indent)
 	fmt.Printf("%s%s\n", indent, string(jsonBytes))
 }
 

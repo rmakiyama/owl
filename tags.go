@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	v3high "github.com/pb33f/libopenapi/datamodel/high/v3"
 	"github.com/urfave/cli/v3"
@@ -74,62 +73,4 @@ func runTags(w io.Writer, doc *v3high.Document, format string) error {
 	}
 	tbl.print()
 	return nil
-}
-
-func getOperations(p *v3high.PathItem) []*v3high.Operation {
-	var ops []*v3high.Operation
-	for _, op := range []struct {
-		method string
-		op     *v3high.Operation
-	}{
-		{"GET", p.Get},
-		{"POST", p.Post},
-		{"PUT", p.Put},
-		{"DELETE", p.Delete},
-		{"PATCH", p.Patch},
-		{"HEAD", p.Head},
-		{"OPTIONS", p.Options},
-		{"TRACE", p.Trace},
-	} {
-		if op.op != nil {
-			ops = append(ops, op.op)
-		}
-	}
-	return ops
-}
-
-type methodOp struct {
-	method string
-	op     *v3high.Operation
-}
-
-func getMethodOperations(p *v3high.PathItem) []methodOp {
-	var ops []methodOp
-	for _, pair := range []struct {
-		method string
-		op     *v3high.Operation
-	}{
-		{"GET", p.Get},
-		{"POST", p.Post},
-		{"PUT", p.Put},
-		{"DELETE", p.Delete},
-		{"PATCH", p.Patch},
-		{"HEAD", p.Head},
-		{"OPTIONS", p.Options},
-		{"TRACE", p.Trace},
-	} {
-		if pair.op != nil {
-			ops = append(ops, methodOp{method: pair.method, op: pair.op})
-		}
-	}
-	return ops
-}
-
-func containsTag(tags []string, target string) bool {
-	for _, t := range tags {
-		if strings.EqualFold(t, target) {
-			return true
-		}
-	}
-	return false
 }

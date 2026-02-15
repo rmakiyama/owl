@@ -124,7 +124,7 @@ func TestDecodeExample(t *testing.T) {
 	m, _ := val.(map[string]any)
 	assert.Equal(t, "doggie", m["name"])
 
-	// nilスキーマの場合
+	// nil schema
 	_, ok = decodeExample(nil)
 	assert.False(t, ok)
 }
@@ -239,12 +239,12 @@ func TestRunShow(t *testing.T) {
 		assert.Contains(t, out, "200 Response:")
 		assert.Contains(t, out, "doggie")
 
-		// Examplesセクションが出力末尾にあること（Responsesより後）
+		// Examples section should appear after Responses
 		responsesIdx := strings.Index(out, "Responses")
 		examplesIdx := strings.Index(out, "Examples")
 		assert.Greater(t, examplesIdx, responsesIdx)
 
-		// Exampleラベルがインデントゼロであること
+		// Examples label should have zero indentation
 		lines := strings.Split(out, "\n")
 		for _, line := range lines {
 			if strings.HasPrefix(line, "Examples") {

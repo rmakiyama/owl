@@ -1,0 +1,154 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/fatih/color"
+	v3high "github.com/pb33f/libopenapi/datamodel/high/v3"
+	"github.com/urfave/cli/v3"
+)
+
+func searchCommand() *cli.Command {
+	return &cli.Command{
+		Name:      "search",
+		Usage:     "Search endpoints by keyword",
+		ArgsUsage: "<keyword>",
+		Flags: []cli.Flag{
+			&cli.BoolFlag{
+				Name:    "path",
+				Aliases: []string{"p"},
+				Usage:   "Search paths only",
+			},
+			&cli.BoolFlag{
+				Name:    "desc",
+				Aliases: []string{"d"},
+				Usage:   "Search summary/description only",
+			},
+		},
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			args := cmd.Args()
+			if args.Len() < 1 {
+				return fmt.Errorf("keyword required")
+			}
+			doc, err := loadSpec(cmd)
+			if err != nil {
+				return err
+			}
+			return runSearch(cmd, doc, args.First())
+		},
+	}
+}
+
+type searchResult struct {
+	matchType string
+	method    string
+	path      string
+	summary   string
+}
+
+func runSearch(cmd *cli.Command, doc *v3high.Document, keyword string) error {
+	pathOnly := cmd.Bool("path")
+	descOnly := cmd.Bool("desc")
+	kw := strings.ToLower(keyword)
+
+	var results []searchResult
+
+	if doc.Paths == nil {
+		return nil
+	}
+
+	for path, pathItem := range doc.Paths.PathItems.FromOldest() {
+		for _, mo := range getMethodOperations(pathItem) {
+			if !pathOnly && !descOnly {
+				// Search all fields
+				addMatches(&results, mo, path, kw)
+			} else if pathOnly {
+				if strings.Contains(strings.ToLower(path), kw) {
+					results = append(results, searchResult{"[Path]", mo.method, path, mo.op.Summary})
+				}
+			} else if descOnly {
+				if strings.Contains(strings.ToLower(mo.op.Summary), kw) {
+					results = append(results, searchResult{"[Summary]", mo.method, path, mo.op.Summary})
+				}
+				if strings.Contains(strings.ToLower(mo.op.Description), kw) {
+					results = append(results, searchResult{"[Description]", mo.method, path, mo.op.Summary})
+				}
+			}
+		}
+	}
+
+	format := getOutputFormat(cmd)
+	if format != "text" {
+		var data []map[string]any
+		for _, r := range results {
+			data = append(data, map[string]any{
+				"match":   r.matchType,
+				"method":  r.method,
+				"path":    r.path,
+				"summary": r.summary,
+			})
+		}
+		return printStructured(format, data)
+	}
+
+	highlight := color.New(color.FgYellow, color.Bold)
+	tbl := &table{headers: []string{"MATCH", "METHOD", "PATH", "SUMMARY"}}
+	for _, r := range results {
+		m := methodColor(r.method).Sprint(r.method)
+		summary := highlightKeyword(r.summary, keyword, highlight)
+		matchType := highlightKeyword(r.matchType, keyword, highlight)
+		tbl.addRow(matchType, m, r.path, summary)
+	}
+	tbl.print()
+	return nil
+}
+
+func addMatches(results *[]searchResult, mo methodOp, path, kw string) {
+	if strings.Contains(strings.ToLower(path), kw) {
+		*results = append(*results, searchResult{"[Path]", mo.method, path, mo.op.Summary})
+		return // avoid duplicate for same endpoint
+	}
+	if strings.Contains(strings.ToLower(mo.op.Summary), kw) {
+		*results = append(*results, searchResult{"[Summary]", mo.method, path, mo.op.Summary})
+		return
+	}
+	if strings.Contains(strings.ToLower(mo.op.Description), kw) {
+		*results = append(*results, searchResult{"[Description]", mo.method, path, mo.op.Summary})
+		return
+	}
+	// Search parameters
+	for _, param := range mo.op.Parameters {
+		if strings.Contains(strings.ToLower(param.Name), kw) {
+			*results = append(*results, searchResult{"[Param]", mo.method, path, mo.op.Summary})
+			return
+		}
+	}
+	// Search request body properties
+	if mo.op.RequestBody != nil && mo.op.RequestBody.Content != nil {
+		for _, mediaType := range mo.op.RequestBody.Content.FromOldest() {
+			if mediaType.Schema != nil {
+				schema := mediaType.Schema.Schema()
+				if schema != nil && schema.Properties != nil {
+					for propName := range schema.Properties.FromOldest() {
+						if strings.Contains(strings.ToLower(propName), kw) {
+							*results = append(*results, searchResult{"[ReqBody]", mo.method, path, mo.op.Summary})
+							return
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func highlightKeyword(s, keyword string, c *color.Color) string {
+	lower := strings.ToLower(s)
+	kw := strings.ToLower(keyword)
+	idx := strings.Index(lower, kw)
+	if idx < 0 {
+		return s
+	}
+	return s[:idx] + c.Sprint(s[idx:idx+len(keyword)]) + s[idx+len(keyword):]
+}

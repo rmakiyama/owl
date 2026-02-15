@@ -249,10 +249,11 @@ func renderSchema(schema *base.Schema, indent string, visited map[string]bool) {
 			if prop.Description != "" {
 				desc = "  // " + prop.Description
 			}
-			if propType == "object" && prop.Properties != nil {
+			switch {
+			case propType == "object" && prop.Properties != nil:
 				fmt.Printf("%s%s%s: %s%s\n", indent, propName, reqMark, propType, desc)
 				renderSchema(prop, indent+"  ", visited)
-			} else if propType == "array" && prop.Items != nil && prop.Items.A != nil {
+			case propType == "array" && prop.Items != nil && prop.Items.A != nil:
 				itemSchema := prop.Items.A.Schema()
 				itemType := "any"
 				if itemSchema != nil && len(itemSchema.Type) > 0 {
@@ -262,7 +263,7 @@ func renderSchema(schema *base.Schema, indent string, visited map[string]bool) {
 				if itemSchema != nil && itemSchema.Properties != nil {
 					renderSchema(itemSchema, indent+"  ", visited)
 				}
-			} else {
+			default:
 				format := ""
 				if prop.Format != "" {
 					format = "(" + prop.Format + ")"

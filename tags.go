@@ -125,9 +125,8 @@ func getMethodOperations(p *v3high.PathItem) []methodOp {
 }
 
 func containsTag(tags []string, target string) bool {
-	target = strings.ToLower(target)
 	for _, t := range tags {
-		if strings.ToLower(t) == target {
+		if strings.EqualFold(t, target) {
 			return true
 		}
 	}

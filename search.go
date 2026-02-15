@@ -61,14 +61,15 @@ func runSearch(cmd *cli.Command, doc *v3high.Document, keyword string) error {
 
 	for path, pathItem := range doc.Paths.PathItems.FromOldest() {
 		for _, mo := range getMethodOperations(pathItem) {
-			if !pathOnly && !descOnly {
+			switch {
+			case !pathOnly && !descOnly:
 				// Search all fields
 				addMatches(&results, mo, path, kw)
-			} else if pathOnly {
+			case pathOnly:
 				if strings.Contains(strings.ToLower(path), kw) {
 					results = append(results, searchResult{"[Path]", mo.method, path, mo.op.Summary})
 				}
-			} else if descOnly {
+			case descOnly:
 				if strings.Contains(strings.ToLower(mo.op.Summary), kw) {
 					results = append(results, searchResult{"[Summary]", mo.method, path, mo.op.Summary})
 				}

@@ -4,12 +4,31 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/fatih/color"
 	"github.com/urfave/cli/v3"
 	"go.yaml.in/yaml/v4"
 )
+
+var ansiRegexp = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+func stripAnsi(s string) string {
+	return ansiRegexp.ReplaceAllString(s, "")
+}
+
+func visibleLen(s string) int {
+	return len(stripAnsi(s))
+}
+
+func padRight(s string, width int) string {
+	vl := visibleLen(s)
+	if vl >= width {
+		return s
+	}
+	return s + strings.Repeat(" ", width-vl)
+}
 
 type table struct {
 	writer  io.Writer
@@ -28,8 +47,8 @@ func (t *table) print() {
 	}
 	for _, row := range t.rows {
 		for i, col := range row {
-			if i < len(widths) && len(col) > widths[i] {
-				widths[i] = len(col)
+			if i < len(widths) && visibleLen(col) > widths[i] {
+				widths[i] = visibleLen(col)
 			}
 		}
 	}
@@ -37,7 +56,7 @@ func (t *table) print() {
 	bold := color.New(color.Bold)
 	parts := make([]string, len(t.headers))
 	for i, h := range t.headers {
-		parts[i] = fmt.Sprintf("%-*s", widths[i], h)
+		parts[i] = padRight(h, widths[i])
 	}
 	_, _ = bold.Fprintln(t.writer, strings.Join(parts, "  "))
 
@@ -48,7 +67,7 @@ func (t *table) print() {
 			if i < len(row) {
 				val = row[i]
 			}
-			parts[i] = fmt.Sprintf("%-*s", widths[i], val)
+			parts[i] = padRight(val, widths[i])
 		}
 		_, _ = fmt.Fprintln(t.writer, strings.Join(parts, "  "))
 	}

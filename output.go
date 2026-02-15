@@ -3,7 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"os"
+	"io"
 	"strings"
 
 	"github.com/fatih/color"
@@ -12,6 +12,7 @@ import (
 )
 
 type table struct {
+	writer  io.Writer
 	headers []string
 	rows    [][]string
 }
@@ -38,7 +39,7 @@ func (t *table) print() {
 	for i, h := range t.headers {
 		parts[i] = fmt.Sprintf("%-*s", widths[i], h)
 	}
-	_, _ = bold.Println(strings.Join(parts, "  "))
+	_, _ = bold.Fprintln(t.writer, strings.Join(parts, "  "))
 
 	for _, row := range t.rows {
 		parts := make([]string, len(t.headers))
@@ -49,7 +50,7 @@ func (t *table) print() {
 			}
 			parts[i] = fmt.Sprintf("%-*s", widths[i], val)
 		}
-		fmt.Println(strings.Join(parts, "  "))
+		_, _ = fmt.Fprintln(t.writer, strings.Join(parts, "  "))
 	}
 }
 
@@ -80,7 +81,7 @@ func getOutputFormat(cmd *cli.Command) string {
 	}
 }
 
-func printStructured(format string, data []map[string]any) error {
+func printStructured(w io.Writer, format string, data []map[string]any) error {
 	var out []byte
 	var err error
 	switch format {
@@ -92,6 +93,6 @@ func printStructured(format string, data []map[string]any) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(os.Stdout, string(out))
+	_, err = fmt.Fprintln(w, string(out))
 	return err
 }

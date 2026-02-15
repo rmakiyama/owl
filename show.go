@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/fatih/color"
@@ -30,12 +32,12 @@ func showCommand() *cli.Command {
 			if err != nil {
 				return err
 			}
-			return runShow(cmd, doc, method, path)
+			return runShow(os.Stdout, doc, getOutputFormat(cmd), method, path)
 		},
 	}
 }
 
-func runShow(cmd *cli.Command, doc *v3high.Document, method, path string) error {
+func runShow(w io.Writer, doc *v3high.Document, format, method, path string) error {
 	if doc.Paths == nil {
 		return fmt.Errorf("no paths defined")
 	}
@@ -50,9 +52,8 @@ func runShow(cmd *cli.Command, doc *v3high.Document, method, path string) error 
 		return fmt.Errorf("%s %s not found", method, path)
 	}
 
-	format := getOutputFormat(cmd)
 	if format != "text" {
-		return showStructured(format, method, path, op)
+		return showStructured(w, format, method, path, op)
 	}
 
 	bold := color.New(color.Bold)
@@ -61,22 +62,22 @@ func runShow(cmd *cli.Command, doc *v3high.Document, method, path string) error 
 
 	// Header
 	mc := methodColor(method)
-	fmt.Printf("%s %s\n", mc.Sprint(method), bold.Sprint(path))
+	_, _ = fmt.Fprintf(w, "%s %s\n", mc.Sprint(method), bold.Sprint(path))
 	if op.Summary != "" {
-		fmt.Println(op.Summary)
+		_, _ = fmt.Fprintln(w, op.Summary)
 	}
 	if op.Description != "" {
-		_, _ = dim.Println(op.Description)
+		_, _ = dim.Fprintln(w, op.Description)
 	}
 	if len(op.Tags) > 0 {
-		fmt.Printf("Tags: %s\n", strings.Join(op.Tags, ", "))
+		_, _ = fmt.Fprintf(w, "Tags: %s\n", strings.Join(op.Tags, ", "))
 	}
-	fmt.Println()
+	_, _ = fmt.Fprintln(w)
 
 	// Parameters
 	if len(op.Parameters) > 0 {
-		_, _ = section.Println("Parameters")
-		tbl := &table{headers: []string{"NAME", "IN", "TYPE", "REQUIRED", "DESCRIPTION"}}
+		_, _ = section.Fprintln(w, "Parameters")
+		tbl := &table{writer: w, headers: []string{"NAME", "IN", "TYPE", "REQUIRED", "DESCRIPTION"}}
 		for _, p := range op.Parameters {
 			typeName := ""
 			if p.Schema != nil {
@@ -92,51 +93,51 @@ func runShow(cmd *cli.Command, doc *v3high.Document, method, path string) error 
 			tbl.addRow(p.Name, p.In, typeName, req, p.Description)
 		}
 		tbl.print()
-		fmt.Println()
+		_, _ = fmt.Fprintln(w)
 	}
 
 	// Request Body
 	if op.RequestBody != nil {
-		_, _ = section.Println("Request Body")
+		_, _ = section.Fprintln(w, "Request Body")
 		if op.RequestBody.Description != "" {
-			_, _ = dim.Println(op.RequestBody.Description)
+			_, _ = dim.Fprintln(w, op.RequestBody.Description)
 		}
 		if op.RequestBody.Content != nil {
 			for contentType, mediaType := range op.RequestBody.Content.FromOldest() {
-				fmt.Printf("  Content-Type: %s\n", contentType)
+				_, _ = fmt.Fprintf(w, "  Content-Type: %s\n", contentType)
 				if mediaType.Schema != nil {
 					schema := mediaType.Schema.Schema()
 					if schema != nil {
-						renderSchema(schema, "    ", make(map[string]bool))
-						printExample(schema, "    ")
+						renderSchema(w, schema, "    ", make(map[string]bool))
+						printExample(w, schema, "    ")
 					}
 				}
 			}
 		}
-		fmt.Println()
+		_, _ = fmt.Fprintln(w)
 	}
 
 	// Responses
 	if op.Responses != nil && op.Responses.Codes != nil {
-		_, _ = section.Println("Responses")
+		_, _ = section.Fprintln(w, "Responses")
 		for code, resp := range op.Responses.Codes.FromOldest() {
 			statusColor := color.New(color.FgGreen, color.Bold)
 			if strings.HasPrefix(code, "4") || strings.HasPrefix(code, "5") {
 				statusColor = color.New(color.FgRed, color.Bold)
 			}
-			_, _ = statusColor.Printf("  %s", code)
+			_, _ = statusColor.Fprintf(w, "  %s", code)
 			if resp.Description != "" {
-				fmt.Printf(" — %s", resp.Description)
+				_, _ = fmt.Fprintf(w, " — %s", resp.Description)
 			}
-			fmt.Println()
+			_, _ = fmt.Fprintln(w)
 			if resp.Content != nil {
 				for contentType, mediaType := range resp.Content.FromOldest() {
-					fmt.Printf("    Content-Type: %s\n", contentType)
+					_, _ = fmt.Fprintf(w, "    Content-Type: %s\n", contentType)
 					if mediaType.Schema != nil {
 						schema := mediaType.Schema.Schema()
 						if schema != nil {
-							renderSchema(schema, "      ", make(map[string]bool))
-							printExample(schema, "      ")
+							renderSchema(w, schema, "      ", make(map[string]bool))
+							printExample(w, schema, "      ")
 						}
 					}
 				}
@@ -169,7 +170,7 @@ func getOperationByMethod(p *v3high.PathItem, method string) *v3high.Operation {
 	return nil
 }
 
-func renderSchema(schema *base.Schema, indent string, visited map[string]bool) {
+func renderSchema(w io.Writer, schema *base.Schema, indent string, visited map[string]bool) {
 	if schema == nil {
 		return
 	}
@@ -177,7 +178,7 @@ func renderSchema(schema *base.Schema, indent string, visited map[string]bool) {
 	// Circular reference detection
 	key := fmt.Sprintf("%p", schema)
 	if visited[key] {
-		fmt.Printf("%s(circular reference)\n", indent)
+		_, _ = fmt.Fprintf(w, "%s(circular reference)\n", indent)
 		return
 	}
 	visited[key] = true
@@ -185,11 +186,11 @@ func renderSchema(schema *base.Schema, indent string, visited map[string]bool) {
 
 	// AllOf
 	if len(schema.AllOf) > 0 {
-		fmt.Printf("%sallOf:\n", indent)
+		_, _ = fmt.Fprintf(w, "%sallOf:\n", indent)
 		for _, sp := range schema.AllOf {
 			s := sp.Schema()
 			if s != nil {
-				renderSchema(s, indent+"  ", visited)
+				renderSchema(w, s, indent+"  ", visited)
 			}
 		}
 		return
@@ -197,12 +198,12 @@ func renderSchema(schema *base.Schema, indent string, visited map[string]bool) {
 
 	// OneOf
 	if len(schema.OneOf) > 0 {
-		fmt.Printf("%soneOf:\n", indent)
+		_, _ = fmt.Fprintf(w, "%soneOf:\n", indent)
 		for _, sp := range schema.OneOf {
 			s := sp.Schema()
 			if s != nil {
-				fmt.Printf("%s  ---\n", indent)
-				renderSchema(s, indent+"  ", visited)
+				_, _ = fmt.Fprintf(w, "%s  ---\n", indent)
+				renderSchema(w, s, indent+"  ", visited)
 			}
 		}
 		return
@@ -210,12 +211,12 @@ func renderSchema(schema *base.Schema, indent string, visited map[string]bool) {
 
 	// AnyOf
 	if len(schema.AnyOf) > 0 {
-		fmt.Printf("%sanyOf:\n", indent)
+		_, _ = fmt.Fprintf(w, "%sanyOf:\n", indent)
 		for _, sp := range schema.AnyOf {
 			s := sp.Schema()
 			if s != nil {
-				fmt.Printf("%s  ---\n", indent)
-				renderSchema(s, indent+"  ", visited)
+				_, _ = fmt.Fprintf(w, "%s  ---\n", indent)
+				renderSchema(w, s, indent+"  ", visited)
 			}
 		}
 		return
@@ -251,24 +252,24 @@ func renderSchema(schema *base.Schema, indent string, visited map[string]bool) {
 			}
 			switch {
 			case propType == "object" && prop.Properties != nil:
-				fmt.Printf("%s%s%s: %s%s\n", indent, propName, reqMark, propType, desc)
-				renderSchema(prop, indent+"  ", visited)
+				_, _ = fmt.Fprintf(w, "%s%s%s: %s%s\n", indent, propName, reqMark, propType, desc)
+				renderSchema(w, prop, indent+"  ", visited)
 			case propType == "array" && prop.Items != nil && prop.Items.A != nil:
 				itemSchema := prop.Items.A.Schema()
 				itemType := "any"
 				if itemSchema != nil && len(itemSchema.Type) > 0 {
 					itemType = strings.Join(itemSchema.Type, "|")
 				}
-				fmt.Printf("%s%s%s: []%s%s\n", indent, propName, reqMark, itemType, desc)
+				_, _ = fmt.Fprintf(w, "%s%s%s: []%s%s\n", indent, propName, reqMark, itemType, desc)
 				if itemSchema != nil && itemSchema.Properties != nil {
-					renderSchema(itemSchema, indent+"  ", visited)
+					renderSchema(w, itemSchema, indent+"  ", visited)
 				}
 			default:
 				format := ""
 				if prop.Format != "" {
 					format = "(" + prop.Format + ")"
 				}
-				fmt.Printf("%s%s%s: %s%s%s\n", indent, propName, reqMark, propType, format, desc)
+				_, _ = fmt.Fprintf(w, "%s%s%s: %s%s%s\n", indent, propName, reqMark, propType, format, desc)
 			}
 		}
 		return
@@ -282,9 +283,9 @@ func renderSchema(schema *base.Schema, indent string, visited map[string]bool) {
 			if len(itemSchema.Type) > 0 {
 				itemType = strings.Join(itemSchema.Type, "|")
 			}
-			fmt.Printf("%s[]%s\n", indent, itemType)
+			_, _ = fmt.Fprintf(w, "%s[]%s\n", indent, itemType)
 			if itemSchema.Properties != nil {
-				renderSchema(itemSchema, indent+"  ", visited)
+				renderSchema(w, itemSchema, indent+"  ", visited)
 			}
 		}
 		return
@@ -295,10 +296,10 @@ func renderSchema(schema *base.Schema, indent string, visited map[string]bool) {
 	if schema.Format != "" {
 		format = "(" + schema.Format + ")"
 	}
-	fmt.Printf("%s%s%s\n", indent, typeName, format)
+	_, _ = fmt.Fprintf(w, "%s%s%s\n", indent, typeName, format)
 }
 
-func printExample(schema *base.Schema, indent string) {
+func printExample(w io.Writer, schema *base.Schema, indent string) {
 	if schema == nil || schema.Example == nil {
 		return
 	}
@@ -311,11 +312,11 @@ func printExample(schema *base.Schema, indent string) {
 		return
 	}
 	dim := color.New(color.Faint)
-	_, _ = dim.Printf("%sExample:\n", indent)
-	fmt.Printf("%s%s\n", indent, string(jsonBytes))
+	_, _ = dim.Fprintf(w, "%sExample:\n", indent)
+	_, _ = fmt.Fprintf(w, "%s%s\n", indent, string(jsonBytes))
 }
 
-func showStructured(format, method, path string, op *v3high.Operation) error {
+func showStructured(w io.Writer, format, method, path string, op *v3high.Operation) error {
 	data := map[string]any{
 		"method":      method,
 		"path":        path,
@@ -353,6 +354,6 @@ func showStructured(format, method, path string, op *v3high.Operation) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(string(out))
+	_, _ = fmt.Fprintln(w, string(out))
 	return nil
 }

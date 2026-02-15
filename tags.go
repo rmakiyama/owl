@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	v3high "github.com/pb33f/libopenapi/datamodel/high/v3"
@@ -18,12 +20,12 @@ func tagsCommand() *cli.Command {
 			if err != nil {
 				return err
 			}
-			return runTags(cmd, doc)
+			return runTags(os.Stdout, doc, getOutputFormat(cmd))
 		},
 	}
 }
 
-func runTags(cmd *cli.Command, doc *v3high.Document) error {
+func runTags(w io.Writer, doc *v3high.Document, format string) error {
 	type tagInfo struct {
 		count       int
 		description string
@@ -52,7 +54,6 @@ func runTags(cmd *cli.Command, doc *v3high.Document) error {
 		}
 	}
 
-	format := getOutputFormat(cmd)
 	if format != "text" {
 		var data []map[string]any
 		for _, name := range declaredOrder {
@@ -63,10 +64,10 @@ func runTags(cmd *cli.Command, doc *v3high.Document) error {
 				"description": info.description,
 			})
 		}
-		return printStructured(format, data)
+		return printStructured(w, format, data)
 	}
 
-	tbl := &table{headers: []string{"TAG", "ENDPOINTS", "DESCRIPTION"}}
+	tbl := &table{writer: w, headers: []string{"TAG", "ENDPOINTS", "DESCRIPTION"}}
 	for _, name := range declaredOrder {
 		info := tagMap[name]
 		tbl.addRow(name, fmt.Sprintf("%d", info.count), info.description)

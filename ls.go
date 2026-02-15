@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"io"
+	"os"
 	"strings"
 
 	v3high "github.com/pb33f/libopenapi/datamodel/high/v3"
@@ -24,14 +26,12 @@ func lsCommand() *cli.Command {
 			if err != nil {
 				return err
 			}
-			return runLs(cmd, doc)
+			return runLs(os.Stdout, doc, getOutputFormat(cmd), cmd.String("tag"))
 		},
 	}
 }
 
-func runLs(cmd *cli.Command, doc *v3high.Document) error {
-	tagFilter := cmd.String("tag")
-
+func runLs(w io.Writer, doc *v3high.Document, format, tagFilter string) error {
 	type endpoint struct {
 		method  string
 		path    string
@@ -56,7 +56,6 @@ func runLs(cmd *cli.Command, doc *v3high.Document) error {
 		}
 	}
 
-	format := getOutputFormat(cmd)
 	if format != "text" {
 		var data []map[string]any
 		for _, ep := range endpoints {
@@ -67,10 +66,10 @@ func runLs(cmd *cli.Command, doc *v3high.Document) error {
 				"summary": ep.summary,
 			})
 		}
-		return printStructured(format, data)
+		return printStructured(w, format, data)
 	}
 
-	tbl := &table{headers: []string{"METHOD", "PATH", "TAGS", "SUMMARY"}}
+	tbl := &table{writer: w, headers: []string{"METHOD", "PATH", "TAGS", "SUMMARY"}}
 	for _, ep := range endpoints {
 		m := methodColor(ep.method).Sprint(ep.method)
 		tbl.addRow(m, ep.path, ep.tags, ep.summary)

@@ -22,25 +22,30 @@ var defaultSpecFiles = []string{
 
 func loadSpec(cmd *cli.Command) (*v3high.Document, error) {
 	path := cmd.String("file")
-
 	if path == "" {
-		dir, err := os.Getwd()
-		if err != nil {
-			return nil, fmt.Errorf("failed to get working directory: %w", err)
-		}
-		for _, name := range defaultSpecFiles {
-			candidate := filepath.Join(dir, name)
-			if _, err := os.Stat(candidate); err == nil {
-				path = candidate
-				break
-			}
-		}
+		path = detectSpecFile()
 	}
-
 	if path == "" {
 		return nil, fmt.Errorf("no spec file found; use --file or set OWL_SPEC")
 	}
+	return loadSpecFromPath(path)
+}
 
+func detectSpecFile() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	for _, name := range defaultSpecFiles {
+		candidate := filepath.Join(dir, name)
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+	return ""
+}
+
+func loadSpecFromPath(path string) (*v3high.Document, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read spec file %s: %w", path, err)

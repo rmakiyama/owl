@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/fatih/color"
@@ -36,7 +38,7 @@ func searchCommand() *cli.Command {
 			if err != nil {
 				return err
 			}
-			return runSearch(cmd, doc, args.First())
+			return runSearch(os.Stdout, doc, getOutputFormat(cmd), args.First(), cmd.Bool("path"), cmd.Bool("desc"))
 		},
 	}
 }
@@ -48,9 +50,7 @@ type searchResult struct {
 	summary   string
 }
 
-func runSearch(cmd *cli.Command, doc *v3high.Document, keyword string) error {
-	pathOnly := cmd.Bool("path")
-	descOnly := cmd.Bool("desc")
+func runSearch(w io.Writer, doc *v3high.Document, format, keyword string, pathOnly, descOnly bool) error {
 	kw := strings.ToLower(keyword)
 
 	var results []searchResult
@@ -63,7 +63,6 @@ func runSearch(cmd *cli.Command, doc *v3high.Document, keyword string) error {
 		for _, mo := range getMethodOperations(pathItem) {
 			switch {
 			case !pathOnly && !descOnly:
-				// Search all fields
 				addMatches(&results, mo, path, kw)
 			case pathOnly:
 				if strings.Contains(strings.ToLower(path), kw) {
@@ -80,7 +79,6 @@ func runSearch(cmd *cli.Command, doc *v3high.Document, keyword string) error {
 		}
 	}
 
-	format := getOutputFormat(cmd)
 	if format != "text" {
 		var data []map[string]any
 		for _, r := range results {
@@ -91,11 +89,11 @@ func runSearch(cmd *cli.Command, doc *v3high.Document, keyword string) error {
 				"summary": r.summary,
 			})
 		}
-		return printStructured(format, data)
+		return printStructured(w, format, data)
 	}
 
 	highlight := color.New(color.FgYellow, color.Bold)
-	tbl := &table{headers: []string{"MATCH", "METHOD", "PATH", "SUMMARY"}}
+	tbl := &table{writer: w, headers: []string{"MATCH", "METHOD", "PATH", "SUMMARY"}}
 	for _, r := range results {
 		m := methodColor(r.method).Sprint(r.method)
 		summary := highlightKeyword(r.summary, keyword, highlight)
